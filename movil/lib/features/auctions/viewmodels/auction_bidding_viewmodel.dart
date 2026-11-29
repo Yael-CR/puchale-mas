@@ -1,30 +1,36 @@
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../data/repositories/auction_repository.dart';
 import '../models/auction_bid_model.dart';
-
-enum AuctionRealtimeStatus {
-  connecting,
-  connected,
-  reconnecting,
-  disconnected,
-}
+import '../services/auction_bid_polling_service.dart';
+import '../services/auction_bid_realtime_service.dart';
+import '../utils/uuid_generator.dart';
 
 class AuctionBiddingViewModel extends ChangeNotifier {
   final AuctionRepository _repository;
   final SupabaseClient _supabase;
   final String auctionId;
 
+  late final AuctionBidRealtimeService _realtimeService;
+  late final AuctionBidPollingService _pollingService;
+
   AuctionBiddingViewModel({
     required this._repository,
     required this._supabase,
     required this.auctionId,
-  });
+  }) {
+    _realtimeService = AuctionBidRealtimeService(
+      supabase: _supabase,
+    );
+
+    _pollingService = AuctionBidPollingService(
+      repository: _repository,
+    );
+  }
 
   // ============================================================
   // HISTORIAL DE PUJAS
@@ -55,8 +61,6 @@ class AuctionBiddingViewModel extends ChangeNotifier {
   String? _lastRealtimeBidId;
   String? get lastRealtimeBidId => _lastRealtimeBidId;
 
-  RealtimeChannel? _channel;
-
   // ============================================================
   // ENVÍO Y SEGUIMIENTO DE PUJAS
   // ============================================================
@@ -73,8 +77,6 @@ class AuctionBiddingViewModel extends ChangeNotifier {
   String? _bidMessage;
   String? get bidMessage => _bidMessage;
 
-  bool _statusRequestInProgress = false;
-
   bool get isBidPending =>
       _bidRequestStatus == 'queued' ||
       _bidRequestStatus == 'processing';
@@ -87,11 +89,6 @@ class AuctionBiddingViewModel extends ChangeNotifier {
   bool get bidRejected => _bidRequestStatus == 'rejected';
 
   bool get bidExpired => _bidRequestStatus == 'expired';
-
-  static const Duration _pollingInterval =
-      Duration(milliseconds: 800);
-
-  static const int _maxPollingAttempts = 45;
 
   // ============================================================
   // ESTADO GENERAL
@@ -115,6 +112,9 @@ class AuctionBiddingViewModel extends ChangeNotifier {
     debugPrint('Auction ID: $auctionId');
 
     await _subscribeToBids();
+
+    if (_disposed) return;
+
     await refreshHistory();
 
     debugPrint('========================================');
@@ -209,7 +209,7 @@ class AuctionBiddingViewModel extends ChangeNotifier {
     _notify();
 
     try {
-      final idempotencyKey = _generateUuidV4();
+      final idempotencyKey = UuidGenerator.generateV4();
 
       debugPrint('========== BID SUBMIT ==========');
       debugPrint('Auction ID: $auctionId');
@@ -270,7 +270,10 @@ class AuctionBiddingViewModel extends ChangeNotifier {
   // ============================================================
 
   Future<void> checkBidRequestStatus() async {
-    if (_disposed || _bidRequestId == null || _isSubmittingBid) {
+    if (_disposed ||
+        _bidRequestId == null ||
+        _isSubmittingBid ||
+        _pollingService.isRequestInProgress) {
       return;
     }
 
@@ -288,63 +291,31 @@ class AuctionBiddingViewModel extends ChangeNotifier {
   }
 
   Future<void> _pollBidRequestStatus() async {
-    if (_bidRequestId == null || _statusRequestInProgress) {
+    final requestId = _bidRequestId;
+
+    if (requestId == null ||
+        _pollingService.isRequestInProgress) {
       return;
     }
 
-    _statusRequestInProgress = true;
+    await _pollingService.pollBidRequestStatus(
+      requestId: requestId,
+      isPending: () => !_disposed && isBidPending,
+      onStatusChanged: (status) {
+        if (_disposed) return;
 
-    try {
-      for (var attempt = 0;
-          attempt < _maxPollingAttempts;
-          attempt++) {
-        if (_disposed || !isBidPending) break;
-
-        await Future.delayed(_pollingInterval);
-
-        if (_disposed) break;
-
-        final response = await _repository.getBidRequestStatus(
-          _bidRequestId!,
-        );
-
-        if (_disposed) break;
-
-        _bidRequestStatus = response['status']?.toString();
-
-        debugPrint(
-          'BID REQUEST STATUS: $_bidRequestStatus '
-          '(intento ${attempt + 1})',
-        );
-
+        _bidRequestStatus = status;
         _updateBidMessage();
         _notify();
+      },
+      onMessage: (message) {
+        if (_disposed) return;
 
-        if (!isBidPending) {
-          await _handleTerminalBidStatus();
-          break;
-        }
-      }
-
-      if (!_disposed && isBidPending) {
-        _bidMessage =
-            'La solicitud sigue procesándose. Puedes consultar su estado nuevamente.';
+        _bidMessage = message;
         _notify();
-      }
-    } catch (exception, stackTrace) {
-      if (_disposed) return;
-
-      debugPrint('========== BID STATUS ERROR ==========');
-      debugPrint('Error: $exception');
-      debugPrint('StackTrace: $stackTrace');
-      debugPrint('======================================');
-
-      _bidMessage =
-          'No se pudo consultar el estado de la puja. Intenta actualizarlo.';
-      _notify();
-    } finally {
-      _statusRequestInProgress = false;
-    }
+      },
+      onTerminalStatus: _handleTerminalBidStatus,
+    );
   }
 
   // ============================================================
@@ -395,35 +366,6 @@ class AuctionBiddingViewModel extends ChangeNotifier {
   }
 
   // ============================================================
-  // UUID V4 PARA IDEMPOTENCIA
-  // ============================================================
-
-  String _generateUuidV4() {
-    final random = Random.secure();
-
-    final bytes = List<int>.generate(
-      16,
-      (_) => random.nextInt(256),
-    );
-
-    // Versión 4.
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-
-    // Variante RFC 4122.
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-
-    final hex = bytes
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-        .join();
-
-    return '${hex.substring(0, 8)}-'
-        '${hex.substring(8, 12)}-'
-        '${hex.substring(12, 16)}-'
-        '${hex.substring(16, 20)}-'
-        '${hex.substring(20, 32)}';
-  }
-
-  // ============================================================
   // SUPABASE REALTIME
   // ============================================================
 
@@ -433,115 +375,35 @@ class AuctionBiddingViewModel extends ChangeNotifier {
     _realtimeStatus = AuctionRealtimeStatus.connecting;
     _notify();
 
-    try {
-      debugPrint('========== BID REALTIME ==========');
-      debugPrint('Suscribiendo a subasta: $auctionId');
+    await _realtimeService.subscribe(
+      auctionId: auctionId,
+      onNewBid: (newBid) {
+        if (_disposed) return;
 
-      final channel = _supabase.channel(
-        'auction-bids-$auctionId',
-      );
+        _mergeBids([newBid]);
 
-      _channel = channel;
+        _lastRealtimeBidId = newBid.id;
+        _historyError = null;
 
-      channel
-          .onPostgresChanges(
-            event: PostgresChangeEvent.insert,
-            schema: 'public',
-            table: 'bids',
-            filter: PostgresChangeFilter(
-              type: PostgresChangeFilterType.eq,
-              column: 'auction_id',
-              value: auctionId,
-            ),
-            callback: (payload) {
-              if (_disposed) return;
+        debugPrint(
+          'Puja integrada por Realtime. '
+          'Secuencia: ${newBid.sequenceNo}',
+        );
 
-              try {
-                debugPrint(
-                  'Nueva puja recibida por Realtime.',
-                );
+        _notify();
+      },
+      onStatusChanged: (status) {
+        if (_disposed) return;
 
-                final newBid = AuctionBidModel.fromJson(
-                  payload.newRecord,
-                );
+        _realtimeStatus = status;
 
-                if (newBid.auctionId != auctionId) {
-                  debugPrint(
-                    'Puja ignorada: no corresponde a esta subasta.',
-                  );
-                  return;
-                }
+        if (status == AuctionRealtimeStatus.connected) {
+          unawaited(refreshHistory());
+        }
 
-                _mergeBids([newBid]);
-
-                _lastRealtimeBidId = newBid.id;
-                _historyError = null;
-
-                debugPrint(
-                  'Puja integrada. Secuencia: ${newBid.sequenceNo}',
-                );
-
-                _notify();
-              } catch (exception, stackTrace) {
-                debugPrint(
-                  '========== REALTIME BID ERROR ==========',
-                );
-                debugPrint('Tipo: ${exception.runtimeType}');
-                debugPrint('Error: $exception');
-                debugPrint('StackTrace: $stackTrace');
-                debugPrint(
-                  '========================================',
-                );
-
-                _historyError =
-                    'Se recibió una actualización de puja inválida.';
-                _notify();
-              }
-            },
-          )
-          .subscribe((status, [error]) {
-            if (_disposed) return;
-
-            debugPrint('Realtime status: $status');
-
-            if (error != null) {
-              debugPrint('Realtime error: $error');
-            }
-
-            switch (status) {
-              case RealtimeSubscribeStatus.subscribed:
-                _realtimeStatus =
-                    AuctionRealtimeStatus.connected;
-
-                refreshHistory();
-                break;
-
-              case RealtimeSubscribeStatus.channelError:
-              case RealtimeSubscribeStatus.timedOut:
-                _realtimeStatus =
-                    AuctionRealtimeStatus.reconnecting;
-                break;
-
-              case RealtimeSubscribeStatus.closed:
-                _realtimeStatus =
-                    AuctionRealtimeStatus.disconnected;
-                break;
-            }
-
-            _notify();
-          });
-    } catch (exception, stackTrace) {
-      debugPrint('========== REALTIME CONNECTION ERROR ==========');
-      debugPrint('Tipo: ${exception.runtimeType}');
-      debugPrint('Error: $exception');
-      debugPrint('StackTrace: $stackTrace');
-      debugPrint('================================================');
-
-      if (_disposed) return;
-
-      _realtimeStatus = AuctionRealtimeStatus.disconnected;
-      _notify();
-    }
+        _notify();
+      },
+    );
   }
 
   // ============================================================
@@ -571,15 +433,16 @@ class AuctionBiddingViewModel extends ChangeNotifier {
     }
   }
 
+  // ============================================================
+  // DISPOSE
+  // ============================================================
+
   @override
   void dispose() {
     _disposed = true;
 
-    final channel = _channel;
-
-    if (channel != null) {
-      _supabase.removeChannel(channel);
-    }
+    _pollingService.dispose();
+    unawaited(_realtimeService.dispose());
 
     super.dispose();
   }

@@ -54,12 +54,9 @@ class _AuctionDetailBody extends StatelessWidget {
         title: const Text('Detalle de subasta'),
       ),
       body: Consumer<AuctionDetailViewModel>(
-        builder: (context, detailViewModel, child) {
-          if (detailViewModel.isLoading &&
-              detailViewModel.auction == null) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
+        builder: (context, detailViewModel, _) {
+          if (detailViewModel.isLoading && detailViewModel.auction == null) {
+            return const Center(child: CircularProgressIndicator());
           }
 
           if (detailViewModel.error != null &&
@@ -70,35 +67,39 @@ class _AuctionDetailBody extends StatelessWidget {
             );
           }
 
-          if (detailViewModel.auction == null) {
+          final auction = detailViewModel.auction;
+
+          if (auction == null) {
             return const Center(
               child: Text('No se encontró la subasta.'),
             );
           }
 
-          final auction = detailViewModel.auction!;
-
-          return Consumer<AuctionBiddingViewModel>(
-            builder: (context, biddingViewModel, child) {
-              return AuctionDetailContent(
-                auction: auction,
-                biddingSection: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const AuctionBidPanel(),
-
-                    AuctionBidHistory(
-                      bids: biddingViewModel.bids,
-                      currentUserId: biddingViewModel.currentUserId,
+          return RefreshIndicator(
+            onRefresh: () =>
+                context.read<AuctionBiddingViewModel>().refreshHistory(),
+            child: AuctionDetailContent(
+              auction: auction,
+              // El Consumer vive solo dentro de la sección de pujas:
+              // una puja nueva ya no reconstruye toda la página.
+              biddingSection: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const AuctionBidPanel(),
+                  const SizedBox(height: 24),
+                  Consumer<AuctionBiddingViewModel>(
+                    builder: (context, bidding, _) => AuctionBidHistory(
+                      bids: bidding.bids,
+                      currentUserId: bidding.currentUserId,
                       currency: auction.currency,
-                      isLoading: biddingViewModel.historyLoading,
-                      error: biddingViewModel.historyError,
-                      onRefresh: biddingViewModel.refreshHistory,
+                      isLoading: bidding.historyLoading,
+                      error: bidding.historyError,
+                      onRefresh: bidding.refreshHistory,
                     ),
-                  ],
-                ),
-              );
-            },
+                  ),
+                ],
+              ),
+            ),
           );
         },
       ),
