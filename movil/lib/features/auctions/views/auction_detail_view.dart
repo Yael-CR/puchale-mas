@@ -47,6 +47,8 @@ class AuctionDetailView extends StatelessWidget {
 class _AuctionDetailBody extends StatelessWidget {
   const _AuctionDetailBody();
 
+  static const _biddableStatuses = {'active', 'closing'};
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -75,31 +77,36 @@ class _AuctionDetailBody extends StatelessWidget {
             );
           }
 
-          return RefreshIndicator(
-            onRefresh: () =>
-                context.read<AuctionBiddingViewModel>().refreshHistory(),
-            child: AuctionDetailContent(
-              auction: auction,
-              // El Consumer vive solo dentro de la sección de pujas:
-              // una puja nueva ya no reconstruye toda la página.
-              biddingSection: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const AuctionBidPanel(),
-                  const SizedBox(height: 24),
-                  Consumer<AuctionBiddingViewModel>(
-                    builder: (context, bidding, _) => AuctionBidHistory(
-                      bids: bidding.bids,
-                      currentUserId: bidding.currentUserId,
-                      currency: auction.currency,
-                      isLoading: bidding.historyLoading,
-                      error: bidding.historyError,
-                      onRefresh: bidding.refreshHistory,
+          return Column(
+            children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () => context
+                      .read<AuctionBiddingViewModel>()
+                      .refreshHistory(),
+                  child: AuctionDetailContent(
+                    auction: auction,
+                    // Solo el historial; el panel ya no va aquí.
+                    biddingSection: Consumer<AuctionBiddingViewModel>(
+                      builder: (context, bidding, _) => AuctionBidHistory(
+                        bids: bidding.bids,
+                        currentUserId: bidding.currentUserId,
+                        currency: auction.currency,
+                        isLoading: bidding.historyLoading,
+                        error: bidding.historyError,
+                        onRefresh: bidding.refreshHistory,
+                      ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
+              // Barra fija: solo en subastas donde se puede pujar.
+              if (_biddableStatuses.contains(auction.status))
+                AuctionBidPanel(
+                  currentPrice: auction.currentPrice,
+                  currency: auction.currency,
+                ),
+            ],
           );
         },
       ),

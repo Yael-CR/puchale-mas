@@ -100,7 +100,7 @@ class AuctionBidHistory extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: preview.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) => AuctionBidItem(
               bid: preview[index],
               currency: currency,
@@ -180,7 +180,7 @@ class AuctionBidHistory extends StatelessWidget {
                 controller: scrollController,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                 itemCount: bids.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (_, index) => AuctionBidItem(
                   bid: bids[index],
                   currency: currency,
