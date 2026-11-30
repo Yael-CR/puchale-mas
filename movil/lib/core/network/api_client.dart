@@ -28,28 +28,33 @@ class ApiClient {
           final session = supabaseClient.auth.currentSession;
           final accessToken = session?.accessToken;
 
-          debugPrint('========== API AUTH DEBUG ==========');
-          debugPrint(
-            'Endpoint: ${options.method} ${options.path}',
-          );
-          debugPrint('Sesión disponible: ${session != null}');
-          debugPrint(
-            'Usuario autenticado: ${supabaseClient.auth.currentUser?.id}',
-          );
-          debugPrint(
-            'Token disponible: ${accessToken != null && accessToken.isNotEmpty}',
-          );
-
-          if (session?.expiresAt != null) {
-            final expiration =
-                DateTime.fromMillisecondsSinceEpoch(
-              session!.expiresAt! * 1000,
-            );
-
-            debugPrint('Expiración del token: $expiration');
+          if (kDebugMode) {
+            debugPrint('========== API AUTH DEBUG ==========');
             debugPrint(
-              'Token expirado: ${expiration.isBefore(DateTime.now())}',
+              'Endpoint: ${options.method} ${options.path}',
             );
+            debugPrint('Sesión disponible: ${session != null}');
+            debugPrint(
+              'Usuario autenticado: '
+              '${supabaseClient.auth.currentUser?.id}',
+            );
+            debugPrint(
+              'Token disponible: '
+              '${accessToken != null && accessToken.isNotEmpty}',
+            );
+
+            if (session?.expiresAt != null) {
+              final expiration =
+                  DateTime.fromMillisecondsSinceEpoch(
+                session!.expiresAt! * 1000,
+              );
+
+              debugPrint('Expiración del token: $expiration');
+              debugPrint(
+                'Token expirado: '
+                '${expiration.isBefore(DateTime.now())}',
+              );
+            }
           }
 
           if (accessToken != null && accessToken.isNotEmpty) {
@@ -59,27 +64,31 @@ class ApiClient {
             options.headers.remove('Authorization');
           }
 
-          debugPrint(
-            'Authorization enviado: '
-            '${options.headers.containsKey('Authorization')}',
-          );
-          debugPrint('====================================');
+          if (kDebugMode) {
+            debugPrint(
+              'Authorization enviado: '
+              '${options.headers.containsKey('Authorization')}',
+            );
+            debugPrint('====================================');
+          }
 
           handler.next(options);
         },
         onError: (error, handler) {
-          debugPrint('========== API ERROR DEBUG ==========');
-          debugPrint(
-            'Endpoint: ${error.requestOptions.method} '
-            '${error.requestOptions.path}',
-          );
-          debugPrint('Tipo de error: ${error.type}');
-          debugPrint('Mensaje: ${error.message}');
-          debugPrint('Código HTTP: ${error.response?.statusCode}');
-          debugPrint(
-            'Respuesta backend: ${error.response?.data}',
-          );
-          debugPrint('====================================');
+          if (kDebugMode) {
+            debugPrint('========== API ERROR DEBUG ==========');
+            debugPrint(
+              'Endpoint: ${error.requestOptions.method} '
+              '${error.requestOptions.path}',
+            );
+            debugPrint('Tipo de error: ${error.type}');
+            debugPrint('Mensaje: ${error.message}');
+            debugPrint('Código HTTP: ${error.response?.statusCode}');
+            debugPrint(
+              'Respuesta backend: ${error.response?.data}',
+            );
+            debugPrint('====================================');
+          }
 
           handler.next(error);
         },

@@ -1,4 +1,3 @@
-
 class AppConfig {
   static const String supabaseUrl =
       String.fromEnvironment('SUPABASE_URL');
@@ -22,7 +21,8 @@ class AppConfig {
 
     if (apiUri == null ||
         !apiUri.hasScheme ||
-        apiUri.host.isEmpty) {
+        apiUri.host.isEmpty ||
+        (apiUri.scheme != 'https' && apiUri.scheme != 'http')) {
       throw Exception('La dirección del backend no es válida.');
     }
   }
