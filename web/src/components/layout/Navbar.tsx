@@ -1,7 +1,7 @@
 
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { ChevronDown, UserRound } from 'lucide-react'
+import { UserRound } from 'lucide-react'
 
 import ThemeToggle from './ThemeToggle'
 import AuthCard from '../auth/AuthCard'
