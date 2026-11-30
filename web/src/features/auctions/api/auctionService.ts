@@ -15,6 +15,14 @@ import type {
 export async function getAuctions(): Promise<Auction[]> {
   const response = await api.get<Auction[]>('/auction-catalog')
 
+  console.log('AUCTION API RESPONSE:', response.data)
+  console.log('IS ARRAY:', Array.isArray(response.data))
+  console.log('RESPONSE TYPE:', typeof response.data)
+
+  if (!Array.isArray(response.data)) {
+    throw new Error('La API no devolvió un arreglo de subastas.')
+  }
+
   return response.data
 }
 
