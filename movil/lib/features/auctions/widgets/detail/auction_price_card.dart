@@ -11,11 +11,14 @@ class AuctionPriceCard extends StatelessWidget {
     required this.increment,
   });
 
+  static const Color _brandColor = Color(0xFFA3FF00);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
@@ -28,8 +31,7 @@ class AuctionPriceCard extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
         border: Border.all(
-          color: const Color(0xFFA3FF00)
-              .withValues(alpha: 0.25),
+          color: _brandColor.withValues(alpha: 0.25),
         ),
       ),
       child: Column(
@@ -43,19 +45,29 @@ class AuctionPriceCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-            currentPrice,
-            style: theme.textTheme.headlineMedium?.copyWith(
-              color: const Color(0xFFA3FF00),
-              fontWeight: FontWeight.w900,
+
+          // Precio actualizado recibido desde AuctionDetailContent.
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: Text(
+              currentPrice,
+              key: ValueKey(currentPrice),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: _brandColor,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
+
           const SizedBox(height: 18),
+
           Row(
             children: [
               const Icon(
                 Icons.trending_up,
-                color: Color(0xFFA3FF00),
+                color: _brandColor,
                 size: 20,
               ),
               const SizedBox(width: 8),

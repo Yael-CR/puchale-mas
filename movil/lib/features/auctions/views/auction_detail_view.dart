@@ -57,8 +57,11 @@ class _AuctionDetailBody extends StatelessWidget {
       ),
       body: Consumer<AuctionDetailViewModel>(
         builder: (context, detailViewModel, _) {
-          if (detailViewModel.isLoading && detailViewModel.auction == null) {
-            return const Center(child: CircularProgressIndicator());
+          if (detailViewModel.isLoading &&
+              detailViewModel.auction == null) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
           }
 
           if (detailViewModel.error != null &&
@@ -77,36 +80,43 @@ class _AuctionDetailBody extends StatelessWidget {
             );
           }
 
-          return Column(
-            children: [
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: () => context
-                      .read<AuctionBiddingViewModel>()
-                      .refreshHistory(),
-                  child: AuctionDetailContent(
-                    auction: auction,
-                    // Solo el historial; el panel ya no va aquí.
-                    biddingSection: Consumer<AuctionBiddingViewModel>(
-                      builder: (context, bidding, _) => AuctionBidHistory(
-                        bids: bidding.bids,
-                        currentUserId: bidding.currentUserId,
-                        currency: auction.currency,
-                        isLoading: bidding.historyLoading,
-                        error: bidding.historyError,
-                        onRefresh: bidding.refreshHistory,
+          return Consumer<AuctionBiddingViewModel>(
+            builder: (context, bidding, _) {
+              // La lista está ordenada por sequenceNo descendente.
+              // La primera puja es la más reciente.
+              final currentPrice = bidding.bids.isNotEmpty
+                  ? bidding.bids.first.amount
+                  : auction.currentPrice;
+
+              return Column(
+                children: [
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: bidding.refreshHistory,
+                      child: AuctionDetailContent(
+                        auction: auction,
+                        currentPrice: currentPrice,
+                        biddingSection: AuctionBidHistory(
+                          bids: bidding.bids,
+                          currentUserId: bidding.currentUserId,
+                          currency: auction.currency,
+                          isLoading: bidding.historyLoading,
+                          error: bidding.historyError,
+                          onRefresh: bidding.refreshHistory,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-              // Barra fija: solo en subastas donde se puede pujar.
-              if (_biddableStatuses.contains(auction.status))
-                AuctionBidPanel(
-                  currentPrice: auction.currentPrice,
-                  currency: auction.currency,
-                ),
-            ],
+
+                  // Barra fija: solo en subastas donde se puede pujar.
+                  if (_biddableStatuses.contains(auction.status))
+                    AuctionBidPanel(
+                      currentPrice: currentPrice,
+                      currency: auction.currency,
+                    ),
+                ],
+              );
+            },
           );
         },
       ),

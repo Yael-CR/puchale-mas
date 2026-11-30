@@ -9,11 +9,13 @@ import 'detail/auction_price_card.dart';
 
 class AuctionDetailContent extends StatelessWidget {
   final AuctionModel auction;
+  final double currentPrice;
   final Widget biddingSection;
 
   const AuctionDetailContent({
     super.key,
     required this.auction,
+    required this.currentPrice,
     required this.biddingSection,
   });
 
@@ -62,6 +64,8 @@ class AuctionDetailContent extends StatelessWidget {
     final images = [...auction.product.images]
       ..sort((a, b) => a.position.compareTo(b.position));
 
+    final description = auction.product.description?.trim();
+
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -82,7 +86,7 @@ class AuctionDetailContent extends StatelessWidget {
               const SizedBox(height: 24),
 
               AuctionPriceCard(
-                currentPrice: _formatMoney(auction.currentPrice),
+                currentPrice: _formatMoney(currentPrice),
                 increment: _formatMoney(auction.incrementAmount),
               ),
 
@@ -141,8 +145,8 @@ class AuctionDetailContent extends StatelessWidget {
               const SizedBox(height: 12),
 
               Text(
-                auction.product.description?.trim().isNotEmpty == true
-                    ? auction.product.description!
+                description?.isNotEmpty == true
+                    ? description!
                     : 'Este producto no cuenta con una descripción.',
                 style: theme.textTheme.bodyLarge?.copyWith(
                   height: 1.6,

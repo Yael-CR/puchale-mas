@@ -30,7 +30,7 @@ class AuctionDetailViewModel extends ChangeNotifier {
   bool get hasLoaded => _hasLoaded;
 
   Future<void> loadAuction() async {
-    if (_isLoading || _hasLoaded) return;
+    if (_isLoading || _hasLoaded || _disposed) return;
 
     _isLoading = true;
     _error = null;
@@ -74,6 +74,8 @@ class AuctionDetailViewModel extends ChangeNotifier {
   }
 
   Future<void> retry() async {
+    if (_disposed || _isLoading) return;
+
     _hasLoaded = false;
     _auction = null;
     _error = null;
