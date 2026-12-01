@@ -12,6 +12,11 @@ import {
 
 import { refreshAuctionById } from '../store/auctionsSlice'
 
+import {
+  playBiddingSound,
+  playAcceptedSound,
+} from '../utils/bidSound'
+
 import type {
   AuctionBid,
   BidRequestStatus,
@@ -64,9 +69,6 @@ export function useAuctionBidding(auctionId: string) {
   const [lastRealtimeBidId, setLastRealtimeBidId] =
     useState<string | null>(null)
 
-
-
-
   const [requestId, setRequestId] = useState<string | null>(null)
   const [requestStatus, setRequestStatus] =
     useState<BidRequestStatus | null>(null)
@@ -82,13 +84,17 @@ export function useAuctionBidding(auctionId: string) {
   const hasLoadedHistory = useRef(false)
   const activeAuctionId = useRef(auctionId)
 
+  // Evitar reproducir repetidamente el sonido de aceptación.
+  const lastAcceptedRequestId = useRef<string | null>(null)
+
   // Reiniciar estados cuando cambia la subasta.
   useEffect(() => {
     activeAuctionId.current = auctionId
     historyRequestInProgress.current = false
     hasLoadedHistory.current = false
-    setLastRealtimeBidId(null)
+    lastAcceptedRequestId.current = null
 
+    setLastRealtimeBidId(null)
     setBids([])
     setHistoryLoading(false)
     setHistoryError(null)
@@ -140,7 +146,7 @@ export function useAuctionBidding(auctionId: string) {
     }
   }, [auctionId])
 
-  // Suscripción a las pujas aceptadas mediante Supabase Realtime.
+  // Suscripción a las pujas mediante Supabase Realtime.
   useEffect(() => {
     if (!auctionId) {
       setRealtimeStatus('disconnected')
@@ -172,8 +178,8 @@ export function useAuctionBidding(auctionId: string) {
           }
 
           setBids((current) => mergeBids(current, [newBid]))
-            setLastRealtimeBidId(newBid.id)
-            setHistoryError(null)
+          setLastRealtimeBidId(newBid.id)
+          setHistoryError(null)
         },
       )
       .subscribe((status) => {
@@ -209,6 +215,9 @@ export function useAuctionBidding(auctionId: string) {
   // Enviar una solicitud de puja.
   const submitBid = useCallback(async () => {
     if (!auctionId || submitting) return
+
+    // Sonido inmediato al enviar la solicitud.
+    playBiddingSound()
 
     setSubmitting(true)
     setRequestError(null)
@@ -270,13 +279,24 @@ export function useAuctionBidding(auctionId: string) {
     return () => window.clearInterval(interval)
   }, [requestId, requestStatus])
 
-  // Actualizar precio cuando nuestra puja sea aceptada.
+  // Actualizar precio y reproducir sonido cuando nuestra puja sea aceptada.
   useEffect(() => {
-    if (requestStatus !== 'accepted') return
+    if (
+      requestStatus !== 'accepted' ||
+      !requestId ||
+      lastAcceptedRequestId.current === requestId
+    ) {
+      return
+    }
+
+    // Registrar antes de reproducir para evitar duplicados.
+    lastAcceptedRequestId.current = requestId
+
+    playAcceptedSound()
 
     dispatch(refreshAuctionById(auctionId))
     void refreshHistory()
-  }, [requestStatus, auctionId, dispatch, refreshHistory])
+  }, [requestStatus, requestId, auctionId, dispatch, refreshHistory])
 
   const pending =
     submitting ||
